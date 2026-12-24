@@ -1,370 +1,247 @@
 import 'package:flutter/material.dart';
 
-void main() {
-  runApp(const AlSyedMarketplaceApp());
-}
+void main() => runApp(const AlSyedApp());
 
-class AlSyedMarketplaceApp extends StatelessWidget {
-  const AlSyedMarketplaceApp({super.key});
+class AlSyedApp extends StatelessWidget {
+  const AlSyedApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'AL-SYED MARKETPLACE',
       debugShowCheckedModeBanner: false,
-      themeMode: ThemeMode.dark,
-      darkTheme: ThemeData(
+      theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF0B1120),
         cardColor: const Color(0xFF151F32),
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFF3B82F6),
-          surface: Color(0xFF151F32),
-        ),
+        colorScheme: const ColorScheme.dark(primary: Color(0xFF3B82F6)),
         useMaterial3: true,
       ),
-      home: const MarketplaceHome(),
+      home: const HomePage(),
     );
   }
 }
 
-class SellerAccount {
-  final String id;
-  final String shopName;
-  final String phone;
-  bool isBlocked;
-  int totalOrders;
-  int pendingCommissionOrders;
-  double totalSales;
-  double paidCommission;
-  String lastTid;
+class Seller {
+  final String id, shop, phone;
+  bool blocked;
+  int orders, pending;
+  double sales, paid;
+  String tid;
 
-  SellerAccount({
-    required this.id,
-    required this.shopName,
-    required this.phone,
-    this.isBlocked = false,
-    this.totalOrders = 0,
-    this.pendingCommissionOrders = 0,
-    this.totalSales = 0,
-    this.paidCommission = 0,
-    this.lastTid = '',
-  });
+  Seller(this.id, this.shop, this.phone,
+      {this.blocked = false,
+      this.orders = 0,
+      this.pending = 0,
+      this.sales = 0,
+      this.paid = 0,
+      this.tid = ''});
 
-  double get totalCommission => totalSales * 0.05;
-
-  double get remainingCommission {
-    final due = totalCommission - paidCommission;
-    return due < 0 ? 0 : due;
-  }
-
-  bool get needsWarning =>
-      pendingCommissionOrders >= 2 && remainingCommission > 0;
+  double get fee => sales * 0.05;
+  double get due => (fee - paid) < 0 ? 0 : (fee - paid);
+  bool get warn => pending >= 2 && due > 0;
 }
 
-class ProductItem {
-  final String id;
-  final String sellerId;
-  final String title;
-  final int pricePkr;
-
-  const ProductItem({
-    required this.id,
-    required this.sellerId,
-    required this.title,
-    required this.pricePkr,
-  });
+class Product {
+  final String sellerId, title;
+  final int price;
+  const Product(this.sellerId, this.title, this.price);
 }
 
-class CustomerOrder {
-  final String id;
-  final String sellerId;
-  final String productTitle;
-  final String customerName;
-  final String customerPhone;
-  final String cityAddress;
+class OrderItem {
+  final String id, sellerId, title, name, phone, addr;
   final int qty;
-  final double totalAmount;
-  bool delivered;
-
-  CustomerOrder({
-    required this.id,
-    required this.sellerId,
-    required this.productTitle,
-    required this.customerName,
-    required this.customerPhone,
-    required this.cityAddress,
-    required this.qty,
-    required this.totalAmount,
-    this.delivered = false,
-  });
+  final double total;
+  bool delivered = false;
+  OrderItem(this.id, this.sellerId, this.title, this.name, this.phone,
+      this.addr, this.qty, this.total);
 }
 
-class MarketplaceHome extends StatefulWidget {
-  const MarketplaceHome({super.key});
-
+class HomePage extends StatefulWidget {
+  const HomePage({super.key});
   @override
-  State<MarketplaceHome> createState() => _MarketplaceHomeState();
+  State<HomePage> createState() => _HomePageState();
 }
 
-class _MarketplaceHomeState extends State<MarketplaceHome> {
+class _HomePageState extends State<HomePage> {
   int _tab = 0;
-  int _selectedSellerIndex = 0;
+  int _sel = 0;
 
-  final List<SellerAccount> _sellers = [
-    SellerAccount(
-      id: 'S-101',
-      shopName: 'Lahore Tech Hub',
-      phone: '0300-1234567',
-      totalOrders: 3,
-      pendingCommissionOrders: 2,
-      totalSales: 12000,
-      paidCommission: 200,
-    ),
-    SellerAccount(
-      id: 'S-102',
-      shopName: 'Al-Noor Garments',
-      phone: '0321-7654321',
-      totalOrders: 1,
-      pendingCommissionOrders: 0,
-      totalSales: 4000,
-      paidCommission: 200,
-    ),
+  final List<Seller> _sellers = [
+    Seller('S-101', 'Lahore Tech Hub', '0300-1234567',
+        orders: 3, pending: 2, sales: 12000, paid: 200),
+    Seller('S-102', 'Al-Noor Garments', '0321-7654321',
+        orders: 1, pending: 0, sales: 4000, paid: 200),
   ];
 
-  final List<ProductItem> _products = [
-    const ProductItem(
-      id: 'P-1',
-      sellerId: 'S-101',
-      title: 'Wireless Earbuds Pro',
-      pricePkr: 4500,
-    ),
-    const ProductItem(
-      id: 'P-2',
-      sellerId: 'S-101',
-      title: '65W Fast Charger',
-      pricePkr: 2400,
-    ),
-    const ProductItem(
-      id: 'P-3',
-      sellerId: 'S-102',
-      title: 'Cotton Kurta Suit',
-      pricePkr: 3800,
-    ),
+  final List<Product> _products = [
+    const Product('S-101', 'Wireless Earbuds Pro', 4500),
+    const Product('S-101', '65W Fast Charger', 2400),
+    const Product('S-102', 'Cotton Kurta Suit', 3800),
   ];
 
-  final List<CustomerOrder> _orders = [];
+  final List<OrderItem> _orders = [];
 
-  SellerAccount _findSeller(String id) {
-    return _sellers.firstWhere((s) => s.id == id);
-  }
+  Seller _byId(String id) => _sellers.firstWhere((s) => s.id == id);
 
-  void _placeCustomerOrder({
-    required ProductItem product,
-    required String name,
-    required String phone,
-    required String address,
-    required int qty,
-  }) {
-    final total = (product.pricePkr * qty).toDouble();
-    setState(() {
-      _orders.insert(
-        0,
-        CustomerOrder(
-          id: 'ORD-${1001 + _orders.length}',
-          sellerId: product.sellerId,
-          productTitle: product.title,
-          customerName: name,
-          customerPhone: phone,
-          cityAddress: address,
-          qty: qty,
-          totalAmount: total,
-        ),
-      );
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'COD order place ho gaya! Total: Rs. ${total.toStringAsFixed(0)}',
-        ),
+  void _msg(String t) =>
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(t)));
+
+  void _orderForm(Product p) {
+    final n = TextEditingController();
+    final ph = TextEditingController();
+    final ad = TextEditingController();
+    final q = TextEditingController(text: '1');
+    showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('Order: ${p.title}'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: n, decoration: const InputDecoration(labelText: 'Naam')),
+          TextField(controller: ph, decoration: const InputDecoration(labelText: 'Phone')),
+          TextField(controller: ad, decoration: const InputDecoration(labelText: 'Shehar / Pata')),
+          TextField(controller: q, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Qty')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(
+            onPressed: () {
+              final qty = int.tryParse(q.text.trim()) ?? 1;
+              if (n.text.trim().isEmpty || ph.text.trim().isEmpty || qty < 1) return;
+              final tot = (p.price * qty).toDouble();
+              setState(() => _orders.insert(0, OrderItem('ORD-${1001 + _orders.length}', p.sellerId, p.title, n.text.trim(), ph.text.trim(), ad.text.trim(), qty, tot)));
+              Navigator.pop(c);
+              _msg('COD order place ho gaya! Rs. ${tot.toStringAsFixed(0)}');
+            },
+            child: const Text('Order COD'),
+          ),
+        ],
       ),
     );
   }
 
-  void _markOrderDelivered(CustomerOrder order) {
-    if (order.delivered) return;
-    final seller = _findSeller(order.sellerId);
-    if (seller.isBlocked) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Account block hai. Pehle pending payment clear karein.'),
-        ),
-      );
-      return;
-    }
-    setState(() {
-      order.delivered = true;
-      seller.totalOrders += 1;
-      seller.pendingCommissionOrders += 1;
-      seller.totalSales += order.totalAmount;
-    });
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          'Order delivered! Aapka 5% hissa: Rs. ${(order.totalAmount * 0.05).toStringAsFixed(0)}',
-        ),
+  void _inputDialog(String title, String l1, String l2, bool num2, void Function(String, String) ok) {
+    final a = TextEditingController();
+    final b = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(title),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: a, decoration: InputDecoration(labelText: l1)),
+          if (l2.isNotEmpty)
+            TextField(controller: b, keyboardType: num2 ? TextInputType.number : TextInputType.text, decoration: InputDecoration(labelText: l2)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
+          FilledButton(onPressed: () { if (a.text.trim().isNotEmpty) { ok(a.text.trim(), b.text.trim()); Navigator.pop(c); } }, child: const Text('Save')),
+        ],
       ),
     );
   }
 
-  void _markCommissionPaid(SellerAccount seller, double amount) {
-    setState(() {
-      seller.paidCommission += amount;
-      if (seller.paidCommission > seller.totalCommission) {
-        seller.paidCommission = seller.totalCommission;
-      }
-      if (seller.remainingCommission <= 0) {
-        seller.pendingCommissionOrders = 0;
-        seller.lastTid = '';
-      } else if (seller.pendingCommissionOrders > 0) {
-        seller.pendingCommissionOrders -= 1;
-      }
-    });
-  }
+  Widget _card(Seller s) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Text('${s.shop} (${s.id})', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              Chip(label: Text(s.blocked ? 'BLOCKED' : 'ACTIVE')),
+            ]),
+            Text('Phone: ${s.phone}'),
+            const Divider(),
+            Text('Total Orders: ${s.orders} (Pending: ${s.pending})'),
+            Text('Total Sales: Rs. ${s.sales.toStringAsFixed(0)}'),
+            Text('Aapka 5% Hissa: Rs. ${s.fee.toStringAsFixed(0)}'),
+            Text('Seller Ne Diya: Rs. ${s.paid.toStringAsFixed(0)}'),
+            Text('Baqi Pending: Rs. ${s.due.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFFBBF24))),
+            if (s.tid.isNotEmpty) Text('Latest TID: ${s.tid}', style: const TextStyle(color: Color(0xFF60A5FA))),
+          ]),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
-    final activeSeller = _sellers[_selectedSellerIndex];
+    final s = _sellers[_sel];
+    final items = _products.where((p) => !_byId(p.sellerId).blocked).toList();
+    final sOrders = _orders.where((o) => o.sellerId == s.id).toList();
 
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF0B1120),
-        title: const Text(
-          'AL-SYED MARKETPLACE',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
+      appBar: AppBar(title: const Text('AL-SYED MARKETPLACE', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold))),
+      body: IndexedStack(index: _tab, children: [
+        ListView.builder(
+          padding: const EdgeInsets.all(14),
+          itemCount: items.length,
+          itemBuilder: (ctx, i) {
+            final p = items[i];
+            return Card(
+              child: ListTile(
+                title: Text(p.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+                subtitle: Text('${_byId(p.sellerId).shop} - Rs. ${p.price}'),
+                trailing: FilledButton(onPressed: () => _orderForm(p), child: const Text('Order')),
+              ),
+            );
+          },
         ),
-      ),
-      body: IndexedStack(
-        index: _tab,
-        children: [
-          _ShopScreen(
-            products: _products
-                .where((p) => !_findSeller(p.sellerId).isBlocked)
-                .toList(),
-            findSeller: _findSeller,
-            onPlaceOrder: _placeCustomerOrder,
+        ListView(padding: const EdgeInsets.all(14), children: [
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<int>(
+                initialValue: _sel,
+                items: List.generate(_sellers.length, (i) => DropdownMenuItem<int>(value: i, child: Text(_sellers[i].shop))),
+                onChanged: (v) { if (v != null) setState(() => _sel = v); },
+              ),
+            ),
+            IconButton.filled(
+              icon: const Icon(Icons.person_add),
+              onPressed: () => _inputDialog('Naya Seller', 'Shop naam', 'Phone', false, (a, b) {
+                setState(() { _sellers.add(Seller('S-${101 + _sellers.length}', a, b)); _sel = _sellers.length - 1; });
+              }),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          if (s.blocked)
+            const Card(color: Color(0xFF7F1D1D), child: Padding(padding: EdgeInsets.all(12), child: Text('Account BLOCK hai. Pending 5% payment clear karwayein.')))
+          else if (s.warn)
+            Card(
+              color: const Color(0xFF78350F),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('Warning: ${s.pending} orders ki payment (Rs. ${s.due.toStringAsFixed(0)}) pending hai, clear karein warna account block ho sakta hai.'),
+                  OutlinedButton(
+                    onPressed: () => _inputDialog('JazzCash / EasyPaisa TID', 'TID likhein', '', false, (a, _) { setState(() => s.tid = a); _msg('TID bhej diya gaya!'); }),
+                    child: const Text('TID Bhejein'),
+                  ),
+                ]),
+              ),
+            ),
+          _card(s),
+          FilledButton.icon(
+            onPressed: s.blocked ? null : () => _inputDialog('Naya Product', 'Product naam', 'Qeemat Rs.', true, (a, b) {
+              final pr = int.tryParse(b) ?? 0;
+              if (pr > 0) setState(() => _products.insert(0, Product(s.id, a, pr)));
+            }),
+            icon: const Icon(Icons.add_box),
+            label: const Text('Naya Product Add Karein'),
           ),
-          _SellerPanel(
-            sellers: _sellers,
-            selectedIndex: _selectedSellerIndex,
-            orders:
-                _orders.where((o) => o.sellerId == activeSeller.id).toList(),
-            onSelectSeller: (i) => setState(() => _selectedSellerIndex = i),
-            onCreateSeller: (shop, phone) {
-              setState(() {
-                _sellers.add(
-                  SellerAccount(
-                    id: 'S-${101 + _sellers.length}',
-                    shopName: shop,
-                    phone: phone,
-                  ),
-                );
-                _selectedSellerIndex = _sellers.length - 1;
-              });
-            },
-            onAddProduct: (title, price) {
-              setState(() {
-                _products.insert(
-                  0,
-                  ProductItem(
-                    id: 'P-${_products.length + 1}',
-                    sellerId: activeSeller.id,
-                    title: title,
-                    pricePkr: price,
-                  ),
-                );
-              });
-            },
-            onDeliverOrder: _markOrderDelivered,
-            onSubmitTid: (tid) {
-              setState(() => activeSeller.lastTid = tid);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('TID Admin ko bhej diya gaya hai!'),
+          const SizedBox(height: 12),
+          ...sOrders.map((o) => Card(
+                child: ListTile(
+                  title: Text('${o.title} x${o.qty} (${o.id})'),
+                  subtitle: Text('${o.name} | ${o.phone}\n${o.addr} - Rs. ${o.total.toStringAsFixed(0)}'),
+                  isThreeLine: true,
+                  trailing: o.delivered
+                      ? const Chip(label: Text('DELIVERED'))
+                      : FilledButton(
+                          onPressed: () {
+                            if (s.blocked) return;
+                            setState(() { o.delivered = true; s.orders++; s.pending++; s.sales += o.total; });
+                          },
+                          child: const Text('Deliver'),
+                        ),
                 ),
-              );
-            },
-          ),
-          _AdminPanel(
-            sellers: _sellers,
-            onAddPayment: _markCommissionPaid,
-            onToggleBlock: (seller) {
-              setState(() => seller.isBlocked = !seller.isBlocked);
-            },
-          ),
-        ],
-      ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF151F32),
-        selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.shopping_bag),
-            label: 'Shop',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.storefront),
-            label: 'Seller Panel',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.admin_panel_settings),
-            label: 'Admin Hisab',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ShopScreen extends StatelessWidget {
-  final List<ProductItem> products;
-  final SellerAccount Function(String id) findSeller;
-  final void Function({
-    required ProductItem product,
-    required String name,
-    required String phone,
-    required String address,
-    required int qty,
-  }) onPlaceOrder;
-
-  const _ShopScreen({
-    required this.products,
-    required this.findSeller,
-    required this.onPlaceOrder,
-  });
-
-  void _openOrderForm(BuildContext context, ProductItem product) {
-    final nameCtrl = TextEditingController();
-    final phoneCtrl = TextEditingController();
-    final addrCtrl = TextEditingController();
-    final qtyCtrl = TextEditingController(text: '1');
-
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Text('Order: ${product.title}'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Customer ka naam'),
-              ),
-              TextField(
-                controller: phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration:
-                    const InputDecoration(labelText: 'Phone / WhatsApp'),
-              ),
+              )),
+        ]),
+        ListView.builder(
+          padding: const EdgeInsets.all(14),
