@@ -37,6 +37,7 @@ class SellerAccount {
   int pendingCommissionOrders;
   double totalSales;
   double paidCommission;
+  String lastTid;
 
   SellerAccount({
     required this.id,
@@ -47,6 +48,7 @@ class SellerAccount {
     this.pendingCommissionOrders = 0,
     this.totalSales = 0,
     this.paidCommission = 0,
+    this.lastTid = '',
   });
 
   double get totalCommission => totalSales * 0.05;
@@ -58,6 +60,44 @@ class SellerAccount {
 
   bool get needsWarning =>
       pendingCommissionOrders >= 2 && remainingCommission > 0;
+}
+
+class ProductItem {
+  final String id;
+  final String sellerId;
+  final String title;
+  final int pricePkr;
+
+  const ProductItem({
+    required this.id,
+    required this.sellerId,
+    required this.title,
+    required this.pricePkr,
+  });
+}
+
+class CustomerOrder {
+  final String id;
+  final String sellerId;
+  final String productTitle;
+  final String customerName;
+  final String customerPhone;
+  final String cityAddress;
+  final int qty;
+  final double totalAmount;
+  bool delivered;
+
+  CustomerOrder({
+    required this.id,
+    required this.sellerId,
+    required this.productTitle,
+    required this.customerName,
+    required this.customerPhone,
+    required this.cityAddress,
+    required this.qty,
+    required this.totalAmount,
+    this.delivered = false,
+  });
 }
 
 class MarketplaceHome extends StatefulWidget {
@@ -92,7 +132,68 @@ class _MarketplaceHomeState extends State<MarketplaceHome> {
     ),
   ];
 
-  void _recordSellerOrder(SellerAccount seller, double orderAmount) {
+  final List<ProductItem> _products = [
+    const ProductItem(
+      id: 'P-1',
+      sellerId: 'S-101',
+      title: 'Wireless Earbuds Pro',
+      pricePkr: 4500,
+    ),
+    const ProductItem(
+      id: 'P-2',
+      sellerId: 'S-101',
+      title: '65W Fast Charger',
+      pricePkr: 2400,
+    ),
+    const ProductItem(
+      id: 'P-3',
+      sellerId: 'S-102',
+      title: 'Cotton Kurta Suit',
+      pricePkr: 3800,
+    ),
+  ];
+
+  final List<CustomerOrder> _orders = [];
+
+  SellerAccount _findSeller(String id) {
+    return _sellers.firstWhere((s) => s.id == id);
+  }
+
+  void _placeCustomerOrder({
+    required ProductItem product,
+    required String name,
+    required String phone,
+    required String address,
+    required int qty,
+  }) {
+    final total = (product.pricePkr * qty).toDouble();
+    setState(() {
+      _orders.insert(
+        0,
+        CustomerOrder(
+          id: 'ORD-${1001 + _orders.length}',
+          sellerId: product.sellerId,
+          productTitle: product.title,
+          customerName: name,
+          customerPhone: phone,
+          cityAddress: address,
+          qty: qty,
+          totalAmount: total,
+        ),
+      );
+    });
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'COD order place ho gaya! Total: Rs. ${total.toStringAsFixed(0)}',
+        ),
+      ),
+    );
+  }
+
+  void _markOrderDelivered(CustomerOrder order) {
+    if (order.delivered) return;
+    final seller = _findSeller(order.sellerId);
     if (seller.isBlocked) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -102,14 +203,15 @@ class _MarketplaceHomeState extends State<MarketplaceHome> {
       return;
     }
     setState(() {
+      order.delivered = true;
       seller.totalOrders += 1;
       seller.pendingCommissionOrders += 1;
-      seller.totalSales += orderAmount;
+      seller.totalSales += order.totalAmount;
     });
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Order deliver hua! Aapka 5% hissa: Rs. ${(orderAmount * 0.05).toStringAsFixed(0)}',
+          'Order delivered! Aapka 5% hissa: Rs. ${(order.totalAmount * 0.05).toStringAsFixed(0)}',
         ),
       ),
     );
@@ -123,6 +225,7 @@ class _MarketplaceHomeState extends State<MarketplaceHome> {
       }
       if (seller.remainingCommission <= 0) {
         seller.pendingCommissionOrders = 0;
+        seller.lastTid = '';
       } else if (seller.pendingCommissionOrders > 0) {
         seller.pendingCommissionOrders -= 1;
       }
@@ -132,6 +235,7 @@ class _MarketplaceHomeState extends State<MarketplaceHome> {
   @override
   Widget build(BuildContext context) {
     final activeSeller = _sellers[_selectedSellerIndex];
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF0B1120),
@@ -140,38 +244,75 @@ class _MarketplaceHomeState extends State<MarketplaceHome> {
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17),
         ),
       ),
-      body: _tab == 0
-          ? _SellerPanel(
-              sellers: _sellers,
-              selectedIndex: _selectedSellerIndex,
-              onSelectSeller: (i) => setState(() => _selectedSellerIndex = i),
-              onCreateSeller: (shop, phone) {
-                setState(() {
-                  _sellers.add(
-                    SellerAccount(
-                      id: 'S-${101 + _sellers.length}',
-                      shopName: shop,
-                      phone: phone,
-                    ),
-                  );
-                  _selectedSellerIndex = _sellers.length - 1;
-                });
-              },
-              onDeliverOrder: (amount) =>
-                  _recordSellerOrder(activeSeller, amount),
-            )
-          : _AdminPanel(
-              sellers: _sellers,
-              onAddPayment: _markCommissionPaid,
-              onToggleBlock: (seller) {
-                setState(() => seller.isBlocked = !seller.isBlocked);
-              },
-            ),
+      body: IndexedStack(
+        index: _tab,
+        children: [
+          _ShopScreen(
+            products: _products
+                .where((p) => !_findSeller(p.sellerId).isBlocked)
+                .toList(),
+            findSeller: _findSeller,
+            onPlaceOrder: _placeCustomerOrder,
+          ),
+          _SellerPanel(
+            sellers: _sellers,
+            selectedIndex: _selectedSellerIndex,
+            orders:
+                _orders.where((o) => o.sellerId == activeSeller.id).toList(),
+            onSelectSeller: (i) => setState(() => _selectedSellerIndex = i),
+            onCreateSeller: (shop, phone) {
+              setState(() {
+                _sellers.add(
+                  SellerAccount(
+                    id: 'S-${101 + _sellers.length}',
+                    shopName: shop,
+                    phone: phone,
+                  ),
+                );
+                _selectedSellerIndex = _sellers.length - 1;
+              });
+            },
+            onAddProduct: (title, price) {
+              setState(() {
+                _products.insert(
+                  0,
+                  ProductItem(
+                    id: 'P-${_products.length + 1}',
+                    sellerId: activeSeller.id,
+                    title: title,
+                    pricePkr: price,
+                  ),
+                );
+              });
+            },
+            onDeliverOrder: _markOrderDelivered,
+            onSubmitTid: (tid) {
+              setState(() => activeSeller.lastTid = tid);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('TID Admin ko bhej diya gaya hai!'),
+                ),
+              );
+            },
+          ),
+          _AdminPanel(
+            sellers: _sellers,
+            onAddPayment: _markCommissionPaid,
+            onToggleBlock: (seller) {
+              setState(() => seller.isBlocked = !seller.isBlocked);
+            },
+          ),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: const Color(0xFF151F32),
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.shopping_bag),
+            label: 'Shop',
+          ),
           NavigationDestination(
             icon: Icon(Icons.storefront),
             label: 'Seller Panel',
@@ -186,310 +327,44 @@ class _MarketplaceHomeState extends State<MarketplaceHome> {
   }
 }
 
-class _SellerPanel extends StatelessWidget {
-  final List<SellerAccount> sellers;
-  final int selectedIndex;
-  final ValueChanged<int> onSelectSeller;
-  final void Function(String shop, String phone) onCreateSeller;
-  final ValueChanged<double> onDeliverOrder;
+class _ShopScreen extends StatelessWidget {
+  final List<ProductItem> products;
+  final SellerAccount Function(String id) findSeller;
+  final void Function({
+    required ProductItem product,
+    required String name,
+    required String phone,
+    required String address,
+    required int qty,
+  }) onPlaceOrder;
 
-  const _SellerPanel({
-    required this.sellers,
-    required this.selectedIndex,
-    required this.onSelectSeller,
-    required this.onCreateSeller,
-    required this.onDeliverOrder,
+  const _ShopScreen({
+    required this.products,
+    required this.findSeller,
+    required this.onPlaceOrder,
   });
 
-  void _openNewSellerDialog(BuildContext context) {
-    final shopCtrl = TextEditingController();
+  void _openOrderForm(BuildContext context, ProductItem product) {
+    final nameCtrl = TextEditingController();
     final phoneCtrl = TextEditingController();
+    final addrCtrl = TextEditingController();
+    final qtyCtrl = TextEditingController(text: '1');
+
     showDialog(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Naya Seller Account'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: shopCtrl,
-              decoration: const InputDecoration(labelText: 'Shop ka naam'),
-            ),
-            TextField(
-              controller: phoneCtrl,
-              keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: 'WhatsApp / Phone'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (shopCtrl.text.trim().isNotEmpty) {
-                onCreateSeller(shopCtrl.text.trim(), phoneCtrl.text.trim());
-                Navigator.pop(context);
-              }
-            },
-            child: const Text('Banayein'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _openOrderDialog(BuildContext context) {
-    final amountCtrl = TextEditingController(text: '2000');
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Order Deliver Karein (5% Commission)'),
-        content: TextField(
-          controller: amountCtrl,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'Order ki qeemat (Rs.)'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final amt = double.tryParse(amountCtrl.text.trim()) ?? 0;
-              if (amt > 0) {
-                onDeliverOrder(amt);
-                Navigator.pop(context);
-              }
-            },
-            child: const Text('Complete Order'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final seller = sellers[selectedIndex];
-    return ListView(
-      padding: const EdgeInsets.all(14),
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: DropdownButtonFormField<int>(
-                initialValue: selectedIndex,
-                decoration: const InputDecoration(
-                  labelText: 'Active Seller Account',
-                  border: OutlineInputBorder(),
-                ),
-                items: List.generate(
-                  sellers.length,
-                  (i) => DropdownMenuItem(
-                    value: i,
-                    child: Text(sellers[i].shopName),
-                  ),
-                ),
-                onChanged: (v) {
-                  if (v != null) onSelectSeller(v);
-                },
-              ),
-            ),
-            const SizedBox(width: 8),
-            IconButton.filled(
-              onPressed: () => _openNewSellerDialog(context),
-              icon: const Icon(Icons.person_add),
-              tooltip: 'Naya Seller',
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        if (seller.isBlocked)
-          const Card(
-            color: Color(0xFF7F1D1D),
-            child: Padding(
-              padding: EdgeInsets.all(12),
-              child: Text(
-                'Aap ka seller account BLOCK kar diya gaya hai. Pending 5% payment clear kar ke Admin se unblock karwayein.',
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
-          )
-        else if (seller.needsWarning)
-          Card(
-            color: const Color(0xFF78350F),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                'Warning: Aap ke ${seller.pendingCommissionOrders} orders ki payment (Rs. ${seller.remainingCommission.toStringAsFixed(0)}) pending hai. Baraye meharbani usay clear karein warna account block ho sakta hai.',
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
-        const SizedBox(height: 10),_LedgerCard(seller: seller),
-        const SizedBox(height: 12),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed:
-                seller.isBlocked ? null : () => _openOrderDialog(context),
-            icon: const Icon(Icons.local_shipping),
-            label: const Text('Naya Order Receive & Deliver Karein'),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AdminPanel extends StatelessWidget {
-  final List<SellerAccount> sellers;
-  final void Function(SellerAccount seller, double amount) onAddPayment;
-  final ValueChanged<SellerAccount> onToggleBlock;
-
-  const _AdminPanel({
-    required this.sellers,
-    required this.onAddPayment,
-    required this.onToggleBlock,
-  });
-
-  void _openPayDialog(BuildContext context, SellerAccount seller) {
-    final payCtrl = TextEditingController(
-      text: seller.remainingCommission.toStringAsFixed(0),
-    );
-    showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text('${seller.shopName} - Payment Wasool'),
-        content: TextField(
-          controller: payCtrl,
-          keyboardType: TextInputType.number,
-          decoration:
-              const InputDecoration(labelText: 'Wasool shuda raqam (Rs.)'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final amt = double.tryParse(payCtrl.text.trim()) ?? 0;
-              if (amt > 0) {
-                onAddPayment(seller, amt);
-                Navigator.pop(context);
-              }
-            },
-            child: const Text('Save Payment'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return ListView.builder(
-      padding: const EdgeInsets.all(14),
-      itemCount: sellers.length,
-      itemBuilder: (context, i) {
-        final s = sellers[i];
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
+      builder: (dialogCtx) => AlertDialog(
+        title: Text('Order: ${product.title}'),
+        content: SingleChildScrollView(
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              _LedgerCard(seller: s),
-              const SizedBox(height: 6),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: () => _openPayDialog(context, s),
-                      child: const Text('Payment Clear Karein'),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: s.isBlocked
-                            ? const Color(0xFF15803D)
-                            : const Color(0xFFB91C1C),
-                      ),
-                      onPressed: () => onToggleBlock(s),
-                      child: Text(
-                        s.isBlocked ? 'Unblock Seller' : 'Block Seller',
-                      ),
-                    ),
-                  ),
-                ],
+              TextField(
+                controller: nameCtrl,
+                decoration: const InputDecoration(labelText: 'Customer ka naam'),
               ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-}
-
-class _LedgerCard extends StatelessWidget {
-  final SellerAccount seller;
-  const _LedgerCard({required this.seller});
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  '${seller.shopName} (${seller.id})',
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                Chip(
-                  label: Text(seller.isBlocked ? 'BLOCKED' : 'ACTIVE'),
-                  backgroundColor: seller.isBlocked
-                      ? const Color(0xFF991B1B)
-                      : const Color(0xFF166534),
-                ),
-              ],
-            ),
-            Text('Phone: ${seller.phone}'),
-            const Divider(),
-            Text(
-              'Total Orders: ${seller.totalOrders} (Pending: ${seller.pendingCommissionOrders})',
-            ),
-            Text(
-              'Total Sales Payment: Rs. ${seller.totalSales.toStringAsFixed(0)}',
-            ),
-            Text(
-              'Aapka 5% Hissa: Rs. ${seller.totalCommission.toStringAsFixed(0)}',
-            ),
-            Text(
-              'Seller Ne Diya: Rs. ${seller.paidCommission.toStringAsFixed(0)}',
-            ),
-            Text(
-              'Baqi Pending: Rs. ${seller.remainingCommission.toStringAsFixed(0)}',
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Color(0xFFFBBF24),
+              TextField(
+                controller: phoneCtrl,
+                keyboardType: TextInputType.phone,
+                decoration:
+                    const InputDecoration(labelText: 'Phone / WhatsApp'),
               ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
