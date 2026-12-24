@@ -8,7 +8,13 @@ class AlSyedApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'AL-SYED MARKETPLACE',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData.dark(useMaterial3: true),
+        theme: ThemeData(
+          brightness: Brightness.dark,
+          scaffoldBackgroundColor: const Color(0xFF0B1120),
+          cardColor: const Color(0xFF151F32),
+          colorScheme: const ColorScheme.dark(primary: Color(0xFF2563EB), onPrimary: Colors.white, surface: Color(0xFF151F32)),
+          useMaterial3: true,
+        ),
         home: const HomePage(),
       );
 }
@@ -27,7 +33,8 @@ class Seller {
 class Product {
   final String sellerId, title;
   final int price;
-  const Product(this.sellerId, this.title, this.price);
+  final IconData icon;
+  const Product(this.sellerId, this.title, this.price, this.icon);
 }
 
 class OrderItem {
@@ -46,46 +53,54 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _tab = 0, _sel = 0;
+  String _q = '';
   final List<Seller> _sellers = [
-    Seller('S-101', 'Lahore Tech Hub', '0300-1234567', orders: 3, pending: 2, sales: 12000, paid: 200),
+    Seller('S-101', 'Lahore Tech Hub', '0300-1234567', orders: 5, pending: 4, sales: 14020, paid: 200),
     Seller('S-102', 'Al-Noor Garments', '0321-7654321', orders: 1, pending: 0, sales: 4000, paid: 200),
   ];
   final List<Product> _products = [
-    const Product('S-101', 'Wireless Earbuds Pro', 4500),
-    const Product('S-101', '65W Fast Charger', 2400),
-    const Product('S-102', 'Cotton Kurta Suit', 3800),
+    const Product('S-101', 'Pro Wireless Headphones', 4500, Icons.headphones),
+    const Product('S-101', '65W Fast Charger', 2400, Icons.bolt),
+    const Product('S-102', 'Classic Leather Bag', 3800, Icons.work_outline),
+    const Product('S-101', 'Smart Watch Ultra', 6900, Icons.watch),
   ];
   final List<OrderItem> _orders = [];
   Seller _byId(String id) => _sellers.firstWhere((s) => s.id == id);
 
   void _ask(String title, List<String> labels, void Function(List<String>) onOk) {
-    final ctrls = labels.map((_) => TextEditingController()).toList();
+    final cs = labels.map((_) => TextEditingController()).toList();
     showDialog<void>(
       context: context,
       builder: (c) => AlertDialog(
+        backgroundColor: const Color(0xFF151F32),
         title: Text(title),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: List.generate(labels.length, (i) => TextField(controller: ctrls[i], decoration: InputDecoration(labelText: labels[i]))),
-          ),
-        ),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: List.generate(labels.length, (i) => TextField(controller: cs[i], decoration: InputDecoration(labelText: labels[i]))))),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('Cancel')),
-          FilledButton(onPressed: () { onOk(ctrls.map((e) => e.text.trim()).toList()); Navigator.pop(c); }, child: const Text('OK')),
+          FilledButton(onPressed: () { onOk(cs.map((e) => e.text.trim()).toList()); Navigator.pop(c); }, child: const Text('Save')),
         ],
       ),
     );
   }
 
   Widget _ledger(Seller s) => Card(
+        color: const Color(0xFF151F32),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         child: Padding(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${s.shop} (${s.id}) - ${s.blocked ? "BLOCKED" : "ACTIVE"}', style: const TextStyle(fontWeight: FontWeight.bold)),
-            Text('Orders: ${s.orders} | Pending: ${s.pending} | Sales: Rs. ${s.sales.toStringAsFixed(0)}'),
-            Text('5% Hissa: Rs. ${s.fee.toStringAsFixed(0)} | Diya: Rs. ${s.paid.toStringAsFixed(0)} | Baqi: Rs. ${s.due.toStringAsFixed(0)}'),
-            if (s.tid.isNotEmpty) Text('TID: ${s.tid}'),
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+              Expanded(child: Text('${s.shop} (${s.id})', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold))),
+              Chip(label: Text(s.blocked ? 'BLOCKED' : 'ACTIVE', style: const TextStyle(fontWeight: FontWeight.bold)), backgroundColor: s.blocked ? const Color(0xFF991B1B) : const Color(0xFF166534)),
+            ]),
+            Text('Phone: ${s.phone}'),
+            const Divider(),
+            Text('Total Orders: ${s.orders} (Pending: ${s.pending})'),
+            Text('Total Sales Payment: Rs. ${s.sales.toStringAsFixed(0)}'),
+            Text('Aapka 5% Hissa: Rs. ${s.fee.toStringAsFixed(0)}'),
+            Text('Seller Ne Diya: Rs. ${s.paid.toStringAsFixed(0)}'),
+            Text('Baqi Pending: Rs. ${s.due.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFFFBBF24))),
+            if (s.tid.isNotEmpty) Text('Latest TID: ${s.tid}', style: const TextStyle(color: Color(0xFF60A5FA))),
           ]),
         ),
       );
@@ -93,63 +108,63 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final s = _sellers[_sel];
-    final items = _products.where((p) => !_byId(p.sellerId).blocked).toList();
+    final items = _products.where((p) => !_byId(p.sellerId).blocked && p.title.toLowerCase().contains(_q)).toList();
     final sOrders = _orders.where((o) => o.sellerId == s.id).toList();
     return Scaffold(
-      appBar: AppBar(title: const Text('AL-SYED MARKETPLACE')),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0B1120),
+        title: const Text('AL-SYED MARKETPLACE', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+      ),
       body: IndexedStack(index: _tab, children: [
-        ListView.builder(
-          itemCount: items.length,
-          itemBuilder: (_, i) {
-            final p = items[i];
-            return Card(
-              child: ListTile(
-                title: Text(p.title),
-                subtitle: Text('${_byId(p.sellerId).shop} - Rs. ${p.price}'),
-                trailing: FilledButton(
-                  onPressed: () => _ask('Order ${p.title}', ['Naam', 'Phone', 'Shehar/Pata', 'Qty'], (v) {
-                    final q = int.tryParse(v[3]) ?? 1;
-                    if (v[0].isEmpty || v[1].isEmpty || q < 1) return;
-                    setState(() => _orders.insert(0, OrderItem('ORD-${1001 + _orders.length}', p.sellerId, p.title, v[0], v[1], v[2], q, (p.price * q).toDouble())));
-                  }),
-                  child: const Text('Order'),
-                ),
-              ),
-            );
-          },
-        ),
         ListView(padding: const EdgeInsets.all(12), children: [
-          Row(children: [
-            Expanded(child: DropdownButton<int>(isExpanded: true, value: _sel, items: List.generate(_sellers.length, (i) => DropdownMenuItem<int>(value: i, child: Text(_sellers[i].shop))), onChanged: (v) { if (v != null) setState(() => _sel = v); })),
-            IconButton(icon: const Icon(Icons.person_add), onPressed: () => _ask('Naya Seller', ['Shop naam', 'Phone'], (v) { if (v[0].isNotEmpty) setState(() { _sellers.add(Seller('S-${101 + _sellers.length}', v[0], v[1])); _sel = _sellers.length - 1; }); })),
-          ]),
-          if (s.blocked) const Card(color: Colors.red, child: Padding(padding: EdgeInsets.all(10), child: Text('Account BLOCK hai. Pending payment clear karwayein.'))),
-          if (!s.blocked && s.pending >= 2 && s.due > 0) Card(color: Colors.orange, child: ListTile(title: Text('Warning: ${s.pending} orders (Rs. ${s.due.toStringAsFixed(0)}) pending hain.'), trailing: TextButton(onPressed: () => _ask('JazzCash/EasyPaisa TID', ['TID'], (v) { if (v[0].isNotEmpty) setState(() => s.tid = v[0]); }), child: const Text('TID')))),
-          _ledger(s),
-          FilledButton(onPressed: s.blocked ? null : () => _ask('Naya Product', ['Product naam', 'Qeemat Rs.'], (v) { final pr = int.tryParse(v[1]) ?? 0; if (v[0].isNotEmpty && pr > 0) setState(() => _products.insert(0, Product(s.id, v[0], pr))); }), child: const Text('Naya Product Add Karein')),
-          ...sOrders.map((o) => Card(child: ListTile(title: Text('${o.title} x${o.qty} (${o.id})'), subtitle: Text('${o.name} | ${o.phone} | ${o.addr}'), trailing: o.delivered ? const Text('DONE') : FilledButton(onPressed: () { if (!s.blocked) setState(() { o.delivered = true; s.orders++; s.pending++; s.sales += o.total; }); }, child: const Text('Deliver'))))),
+          TextField(
+            onChanged: (v) => setState(() => _q = v.trim().toLowerCase()),
+            decoration: InputDecoration(hintText: 'Search products, shops, categories...', prefixIcon: const Icon(Icons.search, color: Colors.white54), filled: true, fillColor: const Color(0xFF151F32), contentPadding: EdgeInsets.zero, border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none)),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(gradient: const LinearGradient(colors: [Color(0xFF1D4ED8), Color(0xFF1E293B)]), borderRadius: BorderRadius.circular(14)),
+            child: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Grand Marketplace Sale - Up to 35% Off', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+              SizedBox(height: 4),
+              Text('Direct seller delivery • Cash on Delivery', style: TextStyle(fontSize: 12, color: Colors.white70)),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          const Text('Followed Shops', style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          Row(children: _sellers.map((sh) => Padding(padding: const EdgeInsets.only(right: 14), child: Column(children: [CircleAvatar(radius: 22, backgroundColor: const Color(0xFF151F32), child: Text(sh.shop[0], style: const TextStyle(color: Color(0xFF60A5FA), fontWeight: FontWeight.bold))), const SizedBox(height: 4), Text(sh.shop.split(' ')[0], style: const TextStyle(fontSize: 11, color: Colors.white70))]))).toList()),
+          const SizedBox(height: 14),
+          const Text('Flash Deals', style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.72),
+            itemCount: items.length,
+            itemBuilder: (_, i) {
+              final p = items[i];
+              return Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(color: const Color(0xFF151F32), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white12)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(child: Container(width: double.infinity, decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(8)), child: Icon(p.icon, size: 46, color: const Color(0xFF0F172A)))),
+                  const SizedBox(height: 6),
+                  Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                  Text('Rs. ${p.price}', style: const TextStyle(color: Color(0xFFFBBF24), fontWeight: FontWeight.bold, fontSize: 14)),
+                  const SizedBox(height: 4),
+                  SizedBox(width: double.infinity, height: 32, child: FilledButton(onPressed: () => _ask('Order ${p.title}', ['Naam', 'Phone', 'Shehar / Pata', 'Qty'], (v) { final q = int.tryParse(v[3]) ?? 1; if (v[0].isNotEmpty && v[1].isNotEmpty && q > 0) setState(() => _orders.insert(0, OrderItem('ORD-${1001 + _orders.length}', p.sellerId, p.title, v[0], v[1], v[2], q, (p.price * q).toDouble()))); }), child: const Text('Order'))),
+                ]),
+              );
+            },
+          ),
         ]),
-        ListView.builder(
-          padding: const EdgeInsets.all(12),
-          itemCount: _sellers.length,
-          itemBuilder: (_, i) {
-            final x = _sellers[i];
-            return Column(children: [
-              _ledger(x),
-              Row(children: [
-                Expanded(child: OutlinedButton(onPressed: () => _ask('Payment Wasool', ['Raqam Rs.'], (v) { final a = double.tryParse(v[0]) ?? 0; if (a > 0) setState(() { x.paid = (x.paid + a).clamp(0, x.fee); if (x.due <= 0) { x.pending = 0; x.tid = ''; } else if (x.pending > 0) { x.pending--; } }); }), child: const Text('Clear'))),
-                const SizedBox(width: 8),
-                Expanded(child: FilledButton(onPressed: () => setState(() => x.blocked = !x.blocked), child: Text(x.blocked ? 'Unblock' : 'Block'))),
-              ]),
-            ]);
-          },
-        ),
-      ]),
-      bottomNavigationBar: NavigationBar(selectedIndex: _tab, onDestinationSelected: (i) => setState(() => _tab = i), destinations: const [
-        NavigationDestination(icon: Icon(Icons.shopping_bag), label: 'Shop'),
-        NavigationDestination(icon: Icon(Icons.storefront), label: 'Seller'),
-        NavigationDestination(icon: Icon(Icons.admin_panel_settings), label: 'Admin'),
-      ]),
-    );
-  }
-}
+        ListView(padding: const EdgeInsets.all(14), children: [
+          Row(children: [
+            Expanded(child: DropdownButtonFormField<int>(initialValue: _sel, decoration: const InputDecoration(labelText: 'Active Seller Account', border: OutlineInputBorder()), items: List.generate(_sellers.length, (i) => DropdownMenuItem<int>(value: i, child: Text(_sellers[i].shop))), onChanged: (v) { if (v != null) setState(() => _sel = v); })),
+            const SizedBox(width: 8),
+            IconButton.filled(onPressed: () => _ask('Naya Seller', ['Shop naam', 'Phone'], (v) { if (v[0].isNotEmpty) setState(() { _sellers.add(Seller('S-${101 + _sellers.length}', v[0], v[1])); _sel = _sellers.length - 1; }); }), icon: const Icon(Icons.person_add)),
+          ]),
+          const SizedBox(height: 10),
+          if (s.blocked) const Card(color: Color(0xFF7F1D1D), child: Padding(padding: EdgeInsets.all(12), child: Text('Account BLOCK hai. Pending 5% payment clear karwayein.'))),
